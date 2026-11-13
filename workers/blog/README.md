@@ -28,7 +28,7 @@ A malformed slug is not an error: `/posts/:slug` answers `404` and `/blog/*`
 serves the Render origin, without logging. Any non-`GET`/`HEAD` request or
 error on `/blog/*` is passed through to Render,
 so a Worker failure falls back to the plain SPA instead of breaking the page.
-API routes check `Origin` against the shared allowlist (`workers/shared/http.ts`).
+API routes check `Origin` against the shared allowlist (`workers/shared/http.ts`) and answer with `X-Robots-Tag: noindex`; only `/blog/*` and `/sitemap-posts.xml` are left indexable.
 
 ## Source map
 

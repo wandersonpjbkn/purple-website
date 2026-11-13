@@ -93,6 +93,15 @@ SPA e deixa o `<body>` intocado.
 - **`robots` tem fonte única:** só o `App.vue` define a meta; `usePageMeta`
   não emite, para não haver duas fontes divergentes. O site está aberto à
   indexação por decisão explícita.
+- **A API do blog nunca é indexada.** Toda resposta do host
+  `blog.purplecomunicacao.com.br` sai com `X-Robots-Tag: noindex`; só as
+  páginas `/blog/*` e o `/sitemap-posts.xml` do domínio principal ficam de
+  fora. É cabeçalho e não `Disallow` porque o crawler precisa ler a resposta
+  para ver o `noindex`.
+- **Query string não entra no canonical.** `/blog?categoria=…` aponta para
+  `/blog` e `/contato?servico=…` para `/contato` (que ainda limpa a query ao
+  montar). No Search Console isso aparece como "página alternativa com tag
+  canônica adequada" e "página com redirecionamento" — esperado, não é erro.
 - **O `robots.txt` servido não é só o do repo.** A Cloudflare injeta na
   frente um preâmbulo de Content Signals e `Disallow` para crawlers de IA.
   Essa decisão é de negócio e mora no painel da Cloudflare.

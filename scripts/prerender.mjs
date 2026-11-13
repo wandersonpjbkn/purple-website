@@ -16,7 +16,7 @@ import { join, dirname } from 'node:path'
 
 import { chromium } from 'playwright-core'
 
-import { ROUTES, AUTHOR_ROUTES, resolveChromium } from './shared.mjs'
+import { ROUTES, AUTHOR_ROUTES, resolveChromium, isBlogIndexRequest, describeIndexResponse } from './shared.mjs'
 import { createDistServer } from './dist-server.mjs'
 
 const DIST = join(process.cwd(), 'dist')
@@ -51,14 +51,27 @@ const run = async () => {
   const routesWithoutPosts = []
   const routes = [...ROUTES, ...AUTHOR_ROUTES]
 
+  // Index failures seen while the current route renders
+  let indexFailures = []
+  page.on('response', response => {
+    if (isBlogIndexRequest(response.url()) && !response.ok()) {
+      indexFailures.push(describeIndexResponse({ status: response.status(), headers: response.headers() }))
+    }
+  })
+  page.on('requestfailed', request => {
+    if (isBlogIndexRequest(request.url())) indexFailures.push(request.failure()?.errorText ?? 'falha de rede')
+  })
+
   for (const route of routes) {
+    indexFailures = []
     // Don't wait for `networkidle`: external CDNs (fonts, GTM) can hang. The
     // real signal is the app having rendered inside #app.
     await page.goto(`http://localhost:${PORT}${route}`, { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('#app > *', { timeout: 15000 })
 
     if (BLOG_ROUTES.includes(route) && !(await waitForPostsWithRetry(page))) {
-      console.warn(`[prerender] AVISO: ${route} saiu sem posts — o índice do blog não respondeu.`)
+      const cause = indexFailures.length ? indexFailures.join(' | ') : 'sem resposta de erro (timeout ou índice vazio)'
+      console.warn(`[prerender] AVISO: ${route} saiu sem posts — o índice do blog não respondeu (${cause}).`)
       routesWithoutPosts.push(route)
       if (SKIP_WITHOUT_POSTS.has(route)) continue
     }

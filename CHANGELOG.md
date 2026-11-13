@@ -5,6 +5,18 @@ Histórico de decisões e mudanças relevantes do projeto. Os docs em
 menção ao que já mudou/foi decidido pertence aqui, não lá — ver a regra em
 [`src/docs/README.md`](src/docs/README.md).
 
+## 2026-11-13
+
+- **Search Console: API do blog fora do índice** — o Google rastreou a raiz
+  de `blog.purplecomunicacao.com.br` (o JSON legado com todos os posts) e a
+  listou como "rastreada, mas não indexada". O Worker passou a responder
+  `X-Robots-Tag: noindex` em toda rota da API. Os demais itens do relatório
+  (`/blog?categoria=…`, `/contato?servico=…`, `http://` → `https://`) são
+  comportamento esperado.
+- **Prerender diz por que saiu sem posts** — o aviso de rota sem posts traz
+  o status do `/index` (com `cf-mitigated`, quando houver) ou o erro de rede,
+  para diagnosticar o snapshot vazio em produção pelo log do Render.
+
 ## 2026-11-06
 
 - **Regras de doc viraram trava** — import de composable pelo barrel (lint

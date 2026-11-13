@@ -292,65 +292,78 @@ const finalize = (response: Response, request: Request, origin: string): Respons
   return new Response(response.body, { status: response.status, headers })
 }
 
+// API (blog.* host)
+
+const withNoIndex = (response: Response): Response => {
+  const headers = new Headers(response.headers)
+  headers.set('X-Robots-Tag', 'noindex')
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+}
+
+async function handleApiRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url)
+  const origin = request.headers.get('Origin') ?? ''
+  const allowedOrigins = buildAllowedOrigins(env)
+
+  if (url.pathname === '/deploy' && request.method === 'POST') {
+    return handleDeployRequest(request, env, ctx)
+  }
+
+  if (request.method === 'OPTIONS') {
+    return json({}, 200, origin)
+  }
+
+  if (origin !== '' && !allowedOrigins.includes(origin)) {
+    return json({ success: false, message: 'Origin não permitida.' }, 403, origin)
+  }
+
+  if (request.method !== 'GET') {
+    return json({ success: false, message: 'Método inválido.' }, 405, origin)
+  }
+
+  const responseOrigin = allowedOrigins.includes(origin) ? origin : '*'
+
+  try {
+    if (url.pathname === POSTS_SITEMAP_PATH) {
+      return await handlePostsSitemap(request, env, ctx)
+    }
+
+    if (url.pathname === '/index') {
+      const response = await withEdgeCache(request, ctx, INDEX_TTL_SECONDS, async () => ({
+        body: await buildIndex(env),
+      }))
+      return finalize(response, request, responseOrigin)
+    }
+
+    const slugMatch = url.pathname.match(/^\/posts\/([^/]+)$/)
+    if (slugMatch) {
+      const response = await withEdgeCache(request, ctx, POST_TTL_SECONDS, async () => {
+        const slug = decodeSegment(slugMatch[1] ?? '')
+        const post = slug ? await getPostBySlug(env, slug) : null
+        return post ? { body: post } : { body: { success: false, message: 'Post não encontrado.' }, status: 404 }
+      })
+      return finalize(response, request, responseOrigin)
+    }
+
+    if (url.pathname === '/' || url.pathname === '/posts') {
+      return json(await listPosts(env), 200, responseOrigin)
+    }
+
+    return json({ success: false, message: 'Rota não encontrada.' }, 404, responseOrigin)
+  } catch (err) {
+    reportFailure('posts_failed', err instanceof Error ? err.message : String(err))
+    return json({ success: false, message: 'Erro ao processar posts.' }, 500, origin)
+  }
+}
+
 export default Sentry.withSentry((env: Env) => monitoringOptions(env, 'blog-worker'), {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    const url = new URL(request.url)
-    const origin = request.headers.get('Origin') ?? ''
-    const allowedOrigins = buildAllowedOrigins(env)
+    const { pathname } = new URL(request.url)
 
-    if (url.pathname.startsWith('/blog/')) {
-      return handleSitePage(request, env, ctx)
-    }
+    if (pathname.startsWith('/blog/')) return handleSitePage(request, env, ctx)
 
-    if (url.pathname === '/deploy' && request.method === 'POST') {
-      return handleDeployRequest(request, env, ctx)
-    }
-
-    if (request.method === 'OPTIONS') {
-      return json({}, 200, origin)
-    }
-
-    if (origin !== '' && !allowedOrigins.includes(origin)) {
-      return json({ success: false, message: 'Origin não permitida.' }, 403, origin)
-    }
-
-    if (request.method !== 'GET') {
-      return json({ success: false, message: 'Método inválido.' }, 405, origin)
-    }
-
-    const responseOrigin = allowedOrigins.includes(origin) ? origin : '*'
-
-    try {
-      if (url.pathname === POSTS_SITEMAP_PATH) {
-        return await handlePostsSitemap(request, env, ctx)
-      }
-
-      if (url.pathname === '/index') {
-        const response = await withEdgeCache(request, ctx, INDEX_TTL_SECONDS, async () => ({
-          body: await buildIndex(env),
-        }))
-        return finalize(response, request, responseOrigin)
-      }
-
-      const slugMatch = url.pathname.match(/^\/posts\/([^/]+)$/)
-      if (slugMatch) {
-        const response = await withEdgeCache(request, ctx, POST_TTL_SECONDS, async () => {
-          const slug = decodeSegment(slugMatch[1] ?? '')
-          const post = slug ? await getPostBySlug(env, slug) : null
-          return post ? { body: post } : { body: { success: false, message: 'Post não encontrado.' }, status: 404 }
-        })
-        return finalize(response, request, responseOrigin)
-      }
-
-      if (url.pathname === '/' || url.pathname === '/posts') {
-        return json(await listPosts(env), 200, responseOrigin)
-      }
-
-      return json({ success: false, message: 'Rota não encontrada.' }, 404, responseOrigin)
-    } catch (err) {
-      reportFailure('posts_failed', err instanceof Error ? err.message : String(err))
-      return json({ success: false, message: 'Erro ao processar posts.' }, 500, origin)
-    }
+    const response = await handleApiRequest(request, env, ctx)
+    return pathname === POSTS_SITEMAP_PATH ? response : withNoIndex(response)
   },
 })
 

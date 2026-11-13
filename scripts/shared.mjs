@@ -19,8 +19,9 @@ export const resolveChromium = async () => {
   if (process.env.PRERENDER_CHROMIUM) return process.env.PRERENDER_CHROMIUM
   const base = '/opt/pw-browsers'
   if (existsSync(base)) {
-    const dir = (await readdir(base)).find((d) => /^chromium-\d+$/.test(d))
-    const candidate = dir && ['chrome-linux', 'chrome-linux64'].map(arch => join(base, dir, arch, 'chrome')).find(existsSync)
+    const dir = (await readdir(base)).find(d => /^chromium-\d+$/.test(d))
+    const candidate =
+      dir && ['chrome-linux', 'chrome-linux64'].map(arch => join(base, dir, arch, 'chrome')).find(existsSync)
     if (candidate) return candidate
   }
   try {
@@ -28,4 +29,15 @@ export const resolveChromium = async () => {
   } catch {
     return undefined
   }
+}
+
+// Blog index request (`${VITE_POSTS_API_URL}/index`), as seen by the prerender browser
+export const isBlogIndexRequest = url => new URL(url).pathname === '/index'
+
+export const describeIndexResponse = ({ status, headers }) => {
+  const mitigated = headers['cf-mitigated']
+  const server = headers.server
+  return [`HTTP ${status}`, mitigated && `cf-mitigated: ${mitigated}`, server && `server: ${server}`]
+    .filter(Boolean)
+    .join(', ')
 }

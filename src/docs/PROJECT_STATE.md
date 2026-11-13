@@ -24,15 +24,22 @@ Atualizar ao fechar ou abrir uma pendência.
 
 - **Meta tags de post — divulgação.** As páginas `/blog/:slug` já servem
   título, Open Graph e JSON-LD do post sem JS (conferido em produção em
-  2026-11-06). Falta: enviar `https://purplecomunicacao.com.br/sitemap-posts.xml`
-  no Google Search Console e reprocessar os links já compartilhados no
+  2026-11-06), e o `sitemap-posts.xml` já foi enviado no Search Console.
+  Falta: reprocessar os links já compartilhados no
   [Post Inspector do LinkedIn](https://www.linkedin.com/post-inspector/) e no
   depurador da Meta, que guardam o preview antigo.
 - **Snapshot de `/` e `/blog` sem posts em produção.** O HTML servido não
   traz nenhum card de post (conferido em 2026-11-06); o comportamento de
   fallback é o projetado, mas a causa raiz não foi diagnosticada: o Worker
-  está no ar e o build local traz os posts. Próximo passo: ler o log de build
-  do Render atrás de `[prerender] AVISO:`.
+  está no ar e o build local traz os posts. Sem os cards, crawler que não
+  executa JS não acha link interno para os posts — provável fator do post
+  `/blog/liderancas-globais-employer-branding` estar como "rastreada, mas não
+  indexada" (Search Console, 2026-11-13). O aviso `[prerender] AVISO:` do
+  log de build do Render agora traz a causa (status HTTP, `cf-mitigated`,
+  erro de rede). Hipótese principal: a proteção anti-bot da Cloudflare
+  desafiando o Chromium headless vindo do IP do Render — se o aviso mostrar
+  `cf-mitigated: challenge`, a correção é uma regra de exceção no painel da
+  Cloudflare para o `/index` da API.
 - **Fonte do `+43%` do card do hero** (`home.hero.card.source` vazio): é o
   único dado publicado sem fonte. Candidata citada no modelo de negócio:
   redução de custo de atração com EVP estruturada (ESPM / Jornal Empresas &

@@ -178,6 +178,36 @@ describe('CORS e métodos', () => {
   })
 })
 
+describe('indexação da API', () => {
+  it.each(['/', '/posts', '/index', '/posts/post-a', '/rota-inexistente'])(
+    'Dado o host da API, quando %s é pedido, então a resposta sai com X-Robots-Tag: noindex',
+    async path => {
+      const env = makeEnv(makeBucket({ 'posts/post-a.md': POST_A }))
+      const response = await worker.fetch(request(path), env, makeCtx())
+
+      expect(response.headers.get('X-Robots-Tag')).toBe('noindex')
+    }
+  )
+
+  it('mantém o noindex no 304 de revalidação', async () => {
+    const env = makeEnv(makeBucket({ 'posts/post-a.md': POST_A }))
+    const first = await worker.fetch(request('/index'), env, makeCtx())
+    const etag = first.headers.get('ETag') as string
+
+    const second = await worker.fetch(request('/index', { headers: { 'If-None-Match': etag } }), env, makeCtx())
+    expect(second.status).toBe(304)
+    expect(second.headers.get('X-Robots-Tag')).toBe('noindex')
+  })
+
+  it('não marca o sitemap de posts como noindex', async () => {
+    const env = { ...makeEnv(makeBucket({ 'posts/post-a.md': POST_A })), SITE_ORIGIN: 'https://site.example' } as Env
+    const response = await worker.fetch(request('/sitemap-posts.xml'), env, makeCtx())
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('X-Robots-Tag')).toBeNull()
+  })
+})
+
 describe('POST /deploy', () => {
   it('purga o cache do índice e dispara o hook do Render', async () => {
     const env = makeEnv(makeBucket({}))
